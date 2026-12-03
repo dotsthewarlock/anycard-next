@@ -13,14 +13,18 @@ jobs:
         run: |
           python3 - <<'PY'
           import hashlib, io, json, pathlib, struct, subprocess, tempfile, urllib.request, urllib.parse, zipfile
-          URL = 'https://www.tampermonkey.net/crx/tampermonkey_stable.crx'
+          URL = 'https://clients2.google.com/service/update2/crx?response=redirect&prodversion=159.0.8154.6&acceptformat=crx3&x=id%3Ddhdgffkkebhmkfjojejmpbldmpobfkfo%26uc'
           EXPECTED_ID = 'dhdgffkkebhmkfjojejmpbldmpobfkfo'
           EXPECTED_VERSION = '5.5.1'
           MAX = 12 * 1024 * 1024
           class OfficialOnly(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, req, fp, code, msg, headers, newurl):
                   u = urllib.parse.urlsplit(newurl)
-                  if u.scheme != 'https' or u.hostname not in ('www.tampermonkey.net','tampermonkey.net') or u.username or u.password or u.port not in (None,443):
+                  print('REDIRECT_HOST',u.hostname,flush=True)
+                  allowed=(u.hostname in ('www.tampermonkey.net','tampermonkey.net') or
+                           (u.hostname=='clients2.google.com' and u.path=='/service/update2/crx') or
+                           (u.hostname=='clients2.googleusercontent.com' and u.path.startswith('/crx/blobs/')))
+                  if u.scheme != 'https' or not allowed or u.username or u.password or u.port not in (None,443):
                       raise ValueError('Non-vendor redirect rejected')
                   return super().redirect_request(req,fp,code,msg,headers,newurl)
           with urllib.request.build_opener(OfficialOnly()).open(URL, timeout=30) as r:
