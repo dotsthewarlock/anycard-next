@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+node_modules/
+*.zip
+*.log
+playwright-report/
+test-results/

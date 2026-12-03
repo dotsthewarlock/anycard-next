@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
+<title>AnyCard Next · 0.1.0</title>
+<link rel="stylesheet" href="./styles.css">
+<script type="module" src="./src/app.mjs"></script>
+</head>
+<body>
+<main>
+<header><div><p class="eyebrow">LOCAL WORKSPACE · v0.1.0</p><h1>AnyCard Next</h1></div><span class="chip">Manual processing</span></header>
+<p class="notice">Credentials stay in this session only. History and backups contain anonymous record IDs and status, not card codes or PINs. Copying uses your system clipboard.</p>
+<p id="status" role="status" aria-live="polite" tabindex="-1">Loading workspace…</p>
+<section aria-labelledby="entry-heading" class="panel">
+<h2 id="entry-heading">Prepare cards</h2>
+<label for="raw">Card code and PIN, one pair per line</label>
+<textarea id="raw" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="200000" placeholder="One code and PIN separated by whitespace"></textarea>
+<div class="actions"><button class="primary" id="generate" type="button">Generate queue</button><button id="clear-input" type="button">Clear input</button><button id="clear-queue" type="button">Clear session queue</button></div>
+<p class="muted">Exact duplicates within this session are skipped; conflicting pairs are rejected. After reload, history cannot identify previously entered cards.</p>
+</section>
+<section aria-labelledby="queue-heading" class="panel">
+<div class="section-head"><h2 id="queue-heading">Workspace history</h2><label for="filter">Show</label><select id="filter"><option value="all">All records</option><option value="pending">Pending</option><option value="processed">Processed</option></select></div>
+<div class="metrics"><div><span>Total</span><strong id="total">0</strong></div><div><span>Pending</span><strong id="pending">0</strong></div><div><span>Processed</span><strong id="processed">0</strong></div></div>
+<p id="queue-summary" class="muted"></p><ul id="records" class="records" aria-label="Card records"></ul>
+</section>
+<section class="panel" aria-labelledby="assist-heading">
+<h2 id="assist-heading">Browser assistance</h2>
+<p>Copy a pair from its record. Open the provider separately; paste and review manually. Never assume a copied card has been processed.</p>
+<div class="actions"><a class="button" href="https://www.anycard.ca/swap/loadcard" target="_blank" rel="noopener noreferrer">Open AnyCard (external)</a><button type="button" id="copy-helper">Copy optional fill bookmarklet</button></div>
+<details><summary>Install or use bookmarklet manually</summary><p>Create a bookmark and paste this code as its URL. On the exact AnyCard load page, invoke it, paste a pair into its prompt, then review the fields. It never submits. If fields differ, use manual paste. No live compatibility verified.</p><label for="helper">Bookmarklet code</label><textarea id="helper" readonly rows="3" spellcheck="false"></textarea></details>
+</section>
+<section class="panel" aria-labelledby="backup-heading">
+<h2 id="backup-heading">Backup and recovery</h2>
+<p>Export anonymous history or preview a backup/legacy JSON file. Imports never read predecessor storage automatically. Legacy credentials are discarded; repeated legacy imports cannot be matched to earlier sessions.</p>
+<div class="actions"><button id="export" type="button">Export metadata backup</button><label for="import-file">Choose JSON file</label><input type="file" id="import-file" accept=".json,application/json"></div>
+<div id="preview" hidden><p id="preview-text"></p><div class="actions"><button id="append" type="button">Append confirmed records</button><button id="replace" type="button">Replace history</button><button id="cancel-import" type="button">Cancel import</button></div></div>
+<div class="actions"><button id="clear-history" class="danger" type="button">Clear history</button><button id="reload" type="button">Reload stored state</button></div>
+</section>
+<footer>Candidate only · no provider verification · no synchronization · no production origin established</footer>
+</main>
+</body></html>

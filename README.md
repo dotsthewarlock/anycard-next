@@ -1,1 +1,9 @@
-# anycard-next
+# AnyCard Next v0.1.0
+
+Independent static candidate under ACN-SPEC-002, A1 and B1. Candidate source only; no deployment or production acceptance. Serve the repository root with an ordinary local HTTP server (loopback, not a public interface) and open index.html. Do not use a predecessor origin. No runtime dependencies or network requests are needed to manage records.
+
+Paste one card code and PIN per line, separated by whitespace. Generate a transient queue; only random IDs, timestamps and explicitly chosen processing status persist. Copy a pair only by clicking Copy; clipboard retention is controlled by the OS/browser, not this app. Open the fixed provider page separately and review and submit manually. The optional bookmarklet prepares fields only on the exact approved origin/path; paste into its prompt explicitly; no submission, clipboard reading, automatic terms acceptance or bonus automation. If fields differ, paste manually. Provider compatibility is not verified; no live interaction has been tested. Clear transient input/queue when finished.
+
+Record status is a user assertion, never a provider confirmation. After reload, credentials are intentionally unavailable: anonymous history remains and cannot be matched to card codes across sessions. Delete records explicitly or clear the history with confirmation. Export and restore a metadata-only JSON backup. Legacy import accepts a user-supplied JSON envelope with the exact predecessor storage keys (raw text, generated array, processed map), or the generated array or processed map alone; preview and explicitly replace or append. Legacy credentials are discarded; there is no cross-session credential-based deduplication. See docs/CONTRACT.md.
+
+Candidate validation: node --test tests/domain.test.mjs; python tests/preflight.py; python tests/browser.py (maintained Playwright dependency and Chromium installed). Restricted CI validates the exact candidate; see workflow results, not this README, for outcomes. No production release authority. G12 and actual origin verification remain separate.
