@@ -1,0 +1,69 @@
+name: Tampermonkey isolated native feasibility
+on:
+  push:
+    branches: ['acn-validation-tm-package']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Exact identity and inexpensive preflight
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python tests/userscript-preflight.py
+          node --test tests/userscript.test.mjs
+      - name: Maintained dependency setup
+        run: |
+          python -m venv /tmp/acn-validate
+          /tmp/acn-validate/bin/python -m pip install --only-binary=:all: pip==26.3
+          /tmp/acn-validate/bin/python -m pip install --only-binary=:all: -r requirements.txt
+          /tmp/acn-validate/bin/python -m pip check
+          /tmp/acn-validate/bin/python -m pip list --format=json
+          echo /tmp/acn-validate/bin >> "$GITHUB_PATH"
+      - name: Dependency advisory check
+        run: |
+          python - <<'PY'
+          import json,subprocess,urllib.request
+          packages=json.loads(subprocess.check_output(["python","-m","pip","list","--format=json"]))
+          queries=[{"package":{"ecosystem":"PyPI","name":p["name"]},"version":p["version"]} for p in packages]
+          req=urllib.request.Request("https://api.osv.dev/v1/querybatch",data=json.dumps({"queries":queries}).encode(),headers={"Content-Type":"application/json"})
+          with urllib.request.urlopen(req,timeout=60) as response:
+              results=json.load(response)["results"]
+          assert len(results)==len(packages),"Incomplete advisory response"
+          findings=[]
+          for p,r in zip(packages,results):
+              ids=[v["id"] for v in r.get("vulns",[])]
+              print(p["name"],p["version"],ids)
+              if ids: findings.append((p,ids))
+          assert not findings,("Advisories require applicability assessment",findings)
+          PY
+      - name: Chromium setup
+        run: PLAYWRIGHT_BROWSERS_PATH=/tmp/acn-native-browsers python -m playwright install --with-deps chromium
+      - name: Acquire exact verified extension and public fixture files
+        run: |
+          mkdir -m 755 /tmp/acn-native
+          python tests/native/acquire.py /tmp/acn-native/extension
+          cp userscript/anycard-next.user.js /tmp/acn-native/candidate.user.js
+          cp tests/native/probe.user.js /tmp/acn-native/probe.user.js
+          cp tests/native/native.py /tmp/acn-native/native.py
+          chmod -R a+rX /tmp/acn-native /tmp/acn-native-browsers /tmp/acn-validate
+          sudo install -d -m 700 -o nobody -g nogroup /tmp/acn-native-home
+      - name: Native extension feasibility in isolated network namespace
+        run: |
+          sudo unshare --net -- bash -eu -c '
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" -eq 1
+            exec runuser -u nobody -- env -i HOME=/tmp/acn-native-home PATH=/usr/bin:/bin LANG=C.UTF-8 PLAYWRIGHT_BROWSERS_PATH=/tmp/acn-native-browsers /tmp/acn-validate/bin/python /tmp/acn-native/native.py /tmp/acn-native
+          '
