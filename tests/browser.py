@@ -33,6 +33,7 @@ try:
         assert "SYNTH" not in page.evaluate("(k)=>localStorage.getItem(k)",key)
         page.get_by_role("button",name="Copy pair").click()
         page.get_by_text("Pair copied.",exact=False).wait_for()
+        assert page.evaluate("()=>navigator.clipboard.readText()")=="SYNTH-A TEST-PIN"
         assert page.locator("#processed").inner_text()=="0"
         page.get_by_role("button",name="Mark processed").click()
         page.get_by_text("Status saved.",exact=True).wait_for()
@@ -59,11 +60,14 @@ try:
         page.get_by_text("Import saved.",exact=True).wait_for()
         assert page.locator("#total").inner_text()=="2"
         assert "SYNTH" not in page.evaluate("(k)=>localStorage.getItem(k)",key)
-        page.evaluate("Storage.prototype.setItem=function(){throw new DOMException('Synthetic denied','QuotaExceededError')}")
+        before_failure=page.evaluate("(k)=>localStorage.getItem(k)",key)
+        page.evaluate("()=>{Storage.prototype.setItem=function(){throw new DOMException('Synthetic denied','QuotaExceededError')}}")
         page.locator("#raw").fill("SYNTH-C TEST-PIN")
         page.locator("#generate").click()
         page.get_by_text("Synthetic denied",exact=True).wait_for()
         assert page.locator("#total").inner_text()=="2" and page.locator("#raw").input_value()=="SYNTH-C TEST-PIN"
+        assert page.evaluate("(k)=>localStorage.getItem(k)",key)==before_failure
+        print("Quota failure: original persisted state and unsaved input preserved.")
         page.reload()
         page.get_by_text("Workspace loaded.",exact=False).wait_for()
         peer=context.new_page()
@@ -76,6 +80,35 @@ try:
         peer.close()
         page.locator("#reload").click()
         page.get_by_text("Workspace loaded.",exact=False).wait_for()
+        page.evaluate("(k)=>{localStorage.setItem(k,'broken')}",key)
+        page.reload()
+        page.get_by_text("Stored workspace is invalid.",exact=False).wait_for()
+        assert page.locator("#generate").is_disabled()
+        assert page.evaluate("(k)=>localStorage.getItem(k)",key)=="broken"
+        upload(saved)
+        page.locator("#preview").wait_for(state="visible")
+        assert page.evaluate("(k)=>localStorage.getItem(k)",key)=="broken"
+        page.locator("#replace").click()
+        page.get_by_text("Replacement saved.",exact=True).wait_for()
+        assert json.loads(page.evaluate("(k)=>localStorage.getItem(k)",key))==json.loads(saved)
+        page.locator("#filter").select_option("pending")
+        assert page.get_by_text("No matching records.",exact=True).is_visible()
+        page.locator("#filter").select_option("all")
+        page.get_by_role("button",name="Mark pending").click()
+        page.get_by_text("Status saved.",exact=True).wait_for()
+        page.get_by_role("button",name="Delete",exact=True).click()
+        page.get_by_text("Record deleted.",exact=True).wait_for()
+        assert page.locator("#total").inner_text()=="0"
+        page.locator("#raw").fill("SYNTH-D TEST-PIN")
+        page.locator("#generate").click()
+        page.get_by_text("1 record(s) saved;",exact=False).wait_for()
+        page.locator("#clear-queue").click()
+        assert page.get_by_role("button",name="Copy pair").is_disabled()
+        assert page.locator("#total").inner_text()=="1"
+        page.locator("#clear-history").click()
+        page.get_by_text("History cleared.",exact=True).wait_for()
+        assert page.locator("#total").inner_text()=="0"
+        print("Corrupt storage recovery, explicit restore, filter, delete and clear checks passed.")
         # Controlled local fixture: explicit invocation, fake approved location, no network.
         assert page.evaluate("""async()=>{const {fillManually,bookmarklet}=await import('./src/assist.mjs');if(!bookmarklet.startsWith('javascript:')||!decodeURIComponent(bookmarklet.slice(11)).includes('fillManually'))return false;const wrap=document.createElement('div');wrap.style.position='absolute';const a=document.createElement('input'),b=document.createElement('input');a.placeholder='Card Number';b.placeholder='Card PIN';wrap.append(a,b);document.body.append(wrap);let events=0;wrap.addEventListener('input',()=>events++);wrap.addEventListener('submit',()=>events++);const loc={origin:'https://www.anycard.ca',pathname:'/swap/loadcard',search:'',hash:''};const ok=fillManually(wrap,loc,()=> 'SYNTH-X TEST-PIN',()=>{});const result=ok&&a.value==='SYNTH-X'&&b.value==='TEST-PIN'&&events===0;wrap.remove();return result}""")
         for width in (360,768,1280):
@@ -83,8 +116,14 @@ try:
             for scheme in ("light","dark"):
                 page.emulate_media(color_scheme=scheme,reduced_motion="reduce")
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(width,scheme)
+                page.locator("#raw").focus()
                 page.keyboard.press("Tab")
-                assert page.evaluate("document.activeElement !== document.body")
+                assert page.locator("#generate").evaluate("(e)=>e===document.activeElement")
+                assert page.locator("#generate").evaluate("(e)=>getComputedStyle(e).outlineStyle!=='none'")
+                assert page.locator("#generate").evaluate("(e)=>e.getBoundingClientRect().height>=44")
+                ratios=page.evaluate("""()=>{const s=getComputedStyle(document.documentElement);const L=n=>{const h=s.getPropertyValue(n).trim().slice(1);const v=h.match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4);return v[0]*0.2126+v[1]*0.7152+v[2]*0.0722};return [['--ink','--bg'],['--ink','--card'],['--ink','--soft'],['--muted','--bg'],['--muted','--card'],['--on','--primary'],['--primary','--card'],['--danger','--card'],['--danger','--bg'],['--line','--card'],['--line','--bg']].map(([a,b])=>{const x=L(a),y=L(b);return [a,b,(Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)]})}""")
+                assert all(r[2]>=(3 if r[0]=="--line" else 4.5) for r in ratios), (scheme,ratios)
+        print("Six viewport/theme combinations, semantic contrast, focus and target checks passed.")
         assert not errors,errors
         assert not external,external
         print("Chromium interaction, storage, import, conflict, helper, responsive/theme and keyboard smoke checks passed; no external requests.")
